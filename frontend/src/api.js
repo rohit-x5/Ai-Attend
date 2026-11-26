@@ -1,6 +1,7 @@
 import { compressImageFiles } from "./utils/imageCompress";
 
 const SESSION_STORAGE_KEY = "aittendance_session_v1";
+const BACKEND_URL_STORAGE_KEY = "aittendance_backend_url_v1";
 
 const configuredBase = (import.meta.env.VITE_API_BASE_URL || "").replace(
   /\/$/,
@@ -10,12 +11,37 @@ const isLocalTarget = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(
   configuredBase
 );
 
-// In Vite dev mode (including ngrok tunnels), route /api through Vite's proxy
-// so phones don't try to hit their own localhost:8000.
-const API_BASE =
-  import.meta.env.DEV && (!configuredBase || isLocalTarget)
-    ? ""
-    : configuredBase;
+export function getSavedBackendUrl() {
+  try {
+    return (localStorage.getItem(BACKEND_URL_STORAGE_KEY) || "")
+      .trim()
+      .replace(/\/$/, "");
+  } catch {
+    return "";
+  }
+}
+
+export function setSavedBackendUrl(url) {
+  const clean = (url || "").trim().replace(/\/$/, "");
+  if (!clean) {
+    localStorage.removeItem(BACKEND_URL_STORAGE_KEY);
+  } else {
+    localStorage.setItem(BACKEND_URL_STORAGE_KEY, clean);
+  }
+}
+
+export function getEffectiveApiBase() {
+  if (import.meta.env.DEV && (!configuredBase || isLocalTarget)) {
+    return "";
+  }
+  const saved = getSavedBackendUrl();
+  if (saved) return saved;
+  return configuredBase;
+}
+
+export function isProductionMissingBackendUrl() {
+  return !import.meta.env.DEV && !getEffectiveApiBase();
+}
 
 let unauthorizedHandler = null;
 
@@ -44,8 +70,15 @@ export function clearStoredSession() {
 }
 
 async function request(path, options = {}, { auth = true } = {}) {
+  const apiBase = getEffectiveApiBase();
+  if (!import.meta.env.DEV && !apiBase) {
+    throw new Error(
+      "Backend Server URL is not set. Enter your FastAPI HTTPS URL (from ngrok or Render/Railway) under Backend Settings."
+    );
+  }
+
   const headers = new Headers(options.headers || {});
-  if (API_BASE.includes("ngrok")) {
+  if (apiBase.includes("ngrok")) {
     headers.set("ngrok-skip-browser-warning", "1");
   }
   if (auth) {
@@ -57,13 +90,13 @@ async function request(path, options = {}, { auth = true } = {}) {
 
   let res;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    res = await fetch(`${apiBase}${path}`, {
       ...options,
       headers,
     });
   } catch (err) {
     throw new Error(
-      `Cannot reach backend server (${err?.message || "network error"}). Make sure FastAPI is running on port 8000.`
+      `Cannot reach backend server (${err?.message || "network error"}). Make sure FastAPI is running and the Backend URL is correct.`
     );
   }
   return handleResponse(res, auth);

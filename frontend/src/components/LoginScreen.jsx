@@ -5,13 +5,18 @@ import {
   Loader2,
   MessageCircle,
   ScanFace,
+  Server,
   ShieldCheck,
   UserCheck,
 } from "lucide-react";
 import {
+  getEffectiveApiBase,
+  getSavedBackendUrl,
+  isProductionMissingBackendUrl,
   loginAdminWithGoogleToken,
   requestUserOtp,
   saveStoredSession,
+  setSavedBackendUrl,
   verifyUserOtp,
 } from "../api";
 import { isFirebaseConfigured, signInWithGoogle } from "../firebase";
@@ -20,11 +25,22 @@ export default function LoginScreen({ onLoginSuccess }) {
   const [mode, setMode] = useState("admin"); // "admin" | "user"
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showBackendInput, setShowBackendInput] = useState(() =>
+    isProductionMissingBackendUrl()
+  );
+  const [backendUrlInput, setBackendUrlInput] = useState(
+    () => getSavedBackendUrl() || getEffectiveApiBase()
+  );
 
   // User OTP login state
   const [userId, setUserId] = useState("");
   const [otp, setOtp] = useState("");
   const [otpInfo, setOtpInfo] = useState(null);
+
+  function saveBackendUrl(nextUrl) {
+    setSavedBackendUrl(nextUrl);
+    setBackendUrlInput(nextUrl.trim().replace(/\/$/, ""));
+  }
 
   function switchMode(nextMode) {
     setMode(nextMode);
@@ -338,6 +354,55 @@ export default function LoginScreen({ onLoginSuccess }) {
               </button>
             </div>
           </form>
+        )}
+
+        {!import.meta.env.DEV && (
+          <div className="border-t border-slate-100 pt-3 space-y-2">
+            <button
+              type="button"
+              onClick={() => setShowBackendInput((v) => !v)}
+              className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500 hover:text-indigo-600 cursor-pointer"
+            >
+              <Server className="w-3.5 h-3.5" />
+              <span>
+                {showBackendInput
+                  ? "Hide Backend Server URL"
+                  : `Backend Server: ${getEffectiveApiBase() || "Not configured"}`}
+              </span>
+            </button>
+
+            {showBackendInput && (
+              <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
+                <label
+                  htmlFor="backend-url-input"
+                  className="block text-[11px] font-semibold text-slate-600"
+                >
+                  FastAPI Backend HTTPS URL (e.g., ngrok or Render)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="backend-url-input"
+                    type="url"
+                    value={backendUrlInput}
+                    onChange={(e) => setBackendUrlInput(e.target.value)}
+                    placeholder="https://xxxx.ngrok-free.dev"
+                    className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveBackendUrl(backendUrlInput);
+                      setError("");
+                      setShowBackendInput(false);
+                    }}
+                    className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg cursor-pointer"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </div>
     </div>
