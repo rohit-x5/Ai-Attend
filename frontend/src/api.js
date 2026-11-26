@@ -45,6 +45,9 @@ export function clearStoredSession() {
 
 async function request(path, options = {}, { auth = true } = {}) {
   const headers = new Headers(options.headers || {});
+  if (API_BASE.includes("ngrok")) {
+    headers.set("ngrok-skip-browser-warning", "1");
+  }
   if (auth) {
     const session = getStoredSession();
     if (session?.token) {
